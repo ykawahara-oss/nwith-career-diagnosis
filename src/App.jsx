@@ -123,6 +123,21 @@ const TARGET_PRESETS = [
   { id: 'youth', icon: '🧒', label: '子ども・若年層' },
 ];
 
+// 🆕 指導対象 → 必須/推奨スキルのマッピング
+// 学びの優先度診断で使用：選んだ対象に応じて「すぐ必要」と判定する分野
+const TARGET_TO_SKILLS = {
+  middle_women: ['yakuzen', 'molecular', 'psychology', 'beauty'],
+  low_metabolism: ['clinical', 'molecular', 'diet', 'coaching'],
+  mama: ['coaching', 'psychology', 'communication', 'writing'],
+  athlete: ['sports', 'coaching', 'communication', 'molecular'],
+  senior: ['clinical', 'communication', 'yakuzen', 'psychology'],
+  men: ['clinical', 'sports', 'communication', 'coaching'],
+  diet: ['diet', 'psychology', 'coaching', 'sns'],
+  beauty: ['beauty', 'molecular', 'sns', 'writing'],
+  lifestyle_disease: ['clinical', 'coaching', 'communication', 'psychology'],
+  youth: ['communication', 'psychology', 'coaching', 'writing'],
+};
+
 // 🆕 NwithAcademiaの学べる分野
 const NWITH_FIELDS = [
   {
@@ -387,8 +402,18 @@ export default function NwithCareerDiagnosis() {
   // 電卓状態
   const [incomeItems, setIncomeItems] = useState([]);
   const [showPresetMenu, setShowPresetMenu] = useState(false);
-  const [showRecoverySection, setShowRecoverySection] = useState(true);
+  const [showRecoverySection, setShowRecoverySection] = useState(false);
   const [calculatorInitialized, setCalculatorInitialized] = useState(false);
+  
+  // 🆕 学びの優先度診断用state
+  // skillMatrix: { fieldId: { interest: bool, urgency: bool } }
+  const [skillMatrix, setSkillMatrix] = useState({});
+  const [skillMatrixInitialized, setSkillMatrixInitialized] = useState(false);
+  
+  // 🆕 学習プラン用state
+  const [planDuration, setPlanDuration] = useState(6); // 3, 6, 12
+  const [planMonths, setPlanMonths] = useState([]); // 各月の内容
+  const [planInitialized, setPlanInitialized] = useState(false);
   
   const resultRef = useRef(null);
 
@@ -544,7 +569,12 @@ export default function NwithCareerDiagnosis() {
     setSmartGoal({ specific: '', measurable: '', achievable: '', relevant: '', timebound: '' });
     setIncomeItems([]);
     setCalculatorInitialized(false);
-    setShowRecoverySection(true);
+    setShowRecoverySection(false);
+    setSkillMatrix({});
+    setSkillMatrixInitialized(false);
+    setPlanDuration(6);
+    setPlanMonths([]);
+    setPlanInitialized(false);
   };
 
   const handleSaveImage = async () => {
@@ -575,7 +605,9 @@ export default function NwithCareerDiagnosis() {
   // ステージごとの進捗（targetsとfieldsが追加されたので調整）
   const stageProgress = {
     start: 0, basic: 12, personality: 25, jobs: 38,
-    targets: 50, fields: 63, values: 75, workstyle: 85, smart: 95, result: 100,
+    targets: 50, fields: 63, values: 72, workstyle: 82, smart: 92, result: 100,
+    skill_priority: 100, skill_result: 100,
+    plan_duration: 100, plan_detail: 100,
   };
 
   return (
@@ -1710,11 +1742,12 @@ export default function NwithCareerDiagnosis() {
                   あなただけの<span style={{ color: '#00B79B' }}>学びのロードマップ</span>を作りませんか？
                 </div>
                 <div style={{ fontSize: '12px', opacity: 0.85, marginBottom: '16px', lineHeight: 1.7 }}>
-                  担当アドバイザーが、理想の働き方、<br/>
-                  今より収入とスキルをアップさせるための<br/>
-                  <strong style={{ color: '#00B79B' }}>学びの最短ルート</strong>を作成します
+                  あなたの興味とこれから活躍するために<br/>
+                  必要なスキルを明確にする<br/>
+                  <strong style={{ color: '#00B79B' }}>学びの優先度診断</strong>へ進みましょう
                 </div>
                 <button
+                  onClick={() => setStage('skill_priority')}
                   style={{
                     background: '#00B79B',
                     color: 'white',
@@ -1730,12 +1763,76 @@ export default function NwithCareerDiagnosis() {
                     boxShadow: '0 4px 12px rgba(0, 183, 155, 0.4)',
                   }}
                 >
-                  無料個別相談を予約する <ChevronRight size={18} />
+                  学びのロードマップを作成する <ChevronRight size={18} />
                 </button>
               </div>
             </>
           );
         })()}
+
+        {/* ===== 🆕 Stage: 学びの優先度診断 ===== */}
+        {stage === 'skill_priority' && (
+          <SkillPriorityStage
+            selectedTargets={selectedTargets}
+            selectedFields={selectedFields}
+            skillMatrix={skillMatrix}
+            setSkillMatrix={setSkillMatrix}
+            initialized={skillMatrixInitialized}
+            setInitialized={setSkillMatrixInitialized}
+            onNext={() => setStage('skill_result')}
+            onBack={() => setStage('result')}
+          />
+        )}
+
+        {/* ===== 🆕 Stage: 学びの優先度診断結果 ===== */}
+        {stage === 'skill_result' && (
+          <SkillPriorityResult
+            skillMatrix={skillMatrix}
+            selectedTargets={selectedTargets}
+            onBack={() => setStage('skill_priority')}
+            onRestart={handleRestart}
+            onStartPlan={() => setStage('plan_duration')}
+          />
+        )}
+
+        {/* ===== 🆕 Stage: 学習プラン期間選択 ===== */}
+        {stage === 'plan_duration' && (
+          <PlanDurationStage
+            planDuration={planDuration}
+            setPlanDuration={setPlanDuration}
+            onNext={() => {
+              setPlanInitialized(false);
+              setStage('plan_detail');
+            }}
+            onBack={() => setStage('skill_result')}
+          />
+        )}
+
+        {/* ===== 🆕 Stage: 学習プラン詳細 ===== */}
+        {stage === 'plan_detail' && (
+          <PlanDetailStage
+            duration={planDuration}
+            skillMatrix={skillMatrix}
+            selectedTargets={selectedTargets}
+            selectedFields={selectedFields}
+            selectedJobs={selectedJobs}
+            workStyles={workStyles}
+            wantToDo={wantToDo}
+            dontWantToDo={dontWantToDo}
+            targetDetail={targetDetail}
+            otherChallenge={otherChallenge}
+            smartGoal={smartGoal}
+            basicAnswers={basicAnswers}
+            personalityAnswers={personalityAnswers}
+            incomeItems={incomeItems}
+            planMonths={planMonths}
+            setPlanMonths={setPlanMonths}
+            initialized={planInitialized}
+            setInitialized={setPlanInitialized}
+            onBack={() => setStage('plan_duration')}
+            onRestart={handleRestart}
+          />
+        )}
       </div>
     </div>
   );
@@ -2263,5 +2360,1652 @@ function SmartChip({ color, label }) {
     }}>
       {label}
     </span>
+  );
+}
+
+// =====================================
+// 🆕 学びの優先度診断ステージ
+// =====================================
+function SkillPriorityStage({
+  selectedTargets,
+  selectedFields,
+  skillMatrix,
+  setSkillMatrix,
+  initialized,
+  setInitialized,
+  onNext,
+  onBack,
+}) {
+  // 初期化：選択した対象から推奨スキルを自動セット
+  useEffect(() => {
+    if (!initialized) {
+      const initial = {};
+      NWITH_FIELDS.forEach(field => {
+        // 興味あり：前ステップで選んだ分野
+        const hasInterest = selectedFields.includes(field.id);
+        
+        // すぐ必要：選んだ対象から推奨されるスキル
+        let isUrgent = false;
+        selectedTargets.forEach(targetId => {
+          const requiredSkills = TARGET_TO_SKILLS[targetId] || [];
+          if (requiredSkills.includes(field.id)) {
+            isUrgent = true;
+          }
+        });
+        
+        initial[field.id] = { interest: hasInterest, urgency: isUrgent };
+      });
+      setSkillMatrix(initial);
+      setInitialized(true);
+    }
+  }, [initialized, selectedTargets, selectedFields, setSkillMatrix, setInitialized]);
+
+  const toggle = (fieldId, axis) => {
+    setSkillMatrix(prev => ({
+      ...prev,
+      [fieldId]: {
+        ...prev[fieldId],
+        [axis]: !prev[fieldId]?.[axis],
+      },
+    }));
+  };
+
+  // 推奨理由を生成
+  const getRecommendReason = (fieldId) => {
+    const reasons = [];
+    selectedTargets.forEach(targetId => {
+      const skills = TARGET_TO_SKILLS[targetId] || [];
+      if (skills.includes(fieldId)) {
+        const target = TARGET_PRESETS.find(t => t.id === targetId);
+        if (target) reasons.push(target.label);
+      }
+    });
+    return reasons;
+  };
+
+  return (
+    <div style={{
+      background: 'white',
+      borderRadius: '20px',
+      padding: '32px 24px',
+      boxShadow: '0 8px 30px rgba(0, 183, 155, 0.1)',
+    }}>
+      <StageLabel icon="🎯" label="学びの優先度診断" />
+      
+      <h2 style={{
+        fontSize: '22px',
+        fontWeight: 'bold',
+        color: '#4A4A4A',
+        margin: '0 0 8px 0',
+        lineHeight: 1.5,
+      }}>
+        あなたに必要な学びを<br/>
+        <span style={{ color: '#00B79B' }}>優先度</span>で見える化
+      </h2>
+      <p style={{ color: '#999', fontSize: '13px', margin: '0 0 20px 0', lineHeight: 1.6 }}>
+        指導したい対象から自動で「すぐ必要なスキル」を判定済み。<br/>
+        必要に応じて調整してください。
+      </p>
+
+      <div style={{
+        background: '#FFF8E1',
+        borderRadius: '8px',
+        padding: '12px 14px',
+        fontSize: '11px',
+        color: '#F57C00',
+        marginBottom: '20px',
+        lineHeight: 1.6,
+      }}>
+        💡 <strong>使い方</strong>：各分野の「💚 興味あり」「🔥 すぐ必要」をタップして調整できます。<br/>
+        指導対象から自動推奨されている分野は ⭐ で表示されています。
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '24px' }}>
+        {NWITH_FIELDS.map((field) => {
+          const matrix = skillMatrix[field.id] || { interest: false, urgency: false };
+          const reasons = getRecommendReason(field.id);
+          const isRecommended = reasons.length > 0;
+          
+          return (
+            <div
+              key={field.id}
+              style={{
+                background: isRecommended ? '#FFFBF0' : '#F5F5F5',
+                border: `2px solid ${isRecommended ? '#FFD54F' : 'transparent'}`,
+                borderRadius: '12px',
+                padding: '14px',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
+                <span style={{ fontSize: '24px' }}>{field.icon}</span>
+                <span style={{ fontWeight: 'bold', color: '#4A4A4A', fontSize: '14px', flex: 1 }}>
+                  {field.name}
+                  {isRecommended && (
+                    <span style={{ color: '#F57C00', marginLeft: '6px', fontSize: '12px' }}>
+                      ⭐ 推奨
+                    </span>
+                  )}
+                </span>
+              </div>
+
+              {isRecommended && (
+                <div style={{
+                  fontSize: '10px',
+                  color: '#F57C00',
+                  marginBottom: '8px',
+                  paddingLeft: '34px',
+                  lineHeight: 1.5,
+                }}>
+                  {reasons.join('・')}に対応するスキル
+                </div>
+              )}
+
+              <div style={{ display: 'flex', gap: '8px', paddingLeft: '34px' }}>
+                <button
+                  onClick={() => toggle(field.id, 'interest')}
+                  style={{
+                    flex: 1,
+                    padding: '8px 12px',
+                    border: 'none',
+                    borderRadius: '8px',
+                    fontSize: '12px',
+                    fontWeight: 'bold',
+                    cursor: 'pointer',
+                    background: matrix.interest ? '#00B79B' : '#E0E0E0',
+                    color: matrix.interest ? 'white' : '#6B6B6B',
+                    transition: 'all 0.2s',
+                  }}
+                >
+                  💚 興味あり {matrix.interest && '✓'}
+                </button>
+                <button
+                  onClick={() => toggle(field.id, 'urgency')}
+                  style={{
+                    flex: 1,
+                    padding: '8px 12px',
+                    border: 'none',
+                    borderRadius: '8px',
+                    fontSize: '12px',
+                    fontWeight: 'bold',
+                    cursor: 'pointer',
+                    background: matrix.urgency ? '#FF6B6B' : '#E0E0E0',
+                    color: matrix.urgency ? 'white' : '#6B6B6B',
+                    transition: 'all 0.2s',
+                  }}
+                >
+                  🔥 すぐ必要 {matrix.urgency && '✓'}
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div style={{ display: 'flex', gap: '10px' }}>
+        <button
+          onClick={onBack}
+          style={{
+            background: 'white',
+            color: '#6B6B6B',
+            border: '2px solid #E0E0E0',
+            padding: '14px',
+            borderRadius: '12px',
+            fontSize: '14px',
+            fontWeight: 'bold',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '4px',
+            flex: 1,
+          }}
+        >
+          <ChevronLeft size={16} /> 戻る
+        </button>
+        <button
+          onClick={onNext}
+          style={{
+            background: '#00B79B',
+            color: 'white',
+            border: 'none',
+            padding: '14px 32px',
+            borderRadius: '12px',
+            fontSize: '15px',
+            fontWeight: 'bold',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+            flex: 2,
+            boxShadow: '0 4px 12px rgba(0, 183, 155, 0.3)',
+          }}
+        >
+          結果を見る <ChevronRight size={18} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// =====================================
+// 🆕 学びの優先度診断 結果
+// =====================================
+function SkillPriorityResult({ skillMatrix, selectedTargets, onBack, onRestart, onStartPlan }) {
+  // 4象限に分類
+  const categorize = () => {
+    const top = [];      // 興味あり × すぐ必要
+    const fun = [];      // 興味あり × 将来必要
+    const must = [];     // 興味なし × すぐ必要
+    const skip = [];     // 興味なし × 将来必要
+
+    NWITH_FIELDS.forEach(field => {
+      const m = skillMatrix[field.id] || { interest: false, urgency: false };
+      if (m.interest && m.urgency) top.push(field);
+      else if (m.interest && !m.urgency) fun.push(field);
+      else if (!m.interest && m.urgency) must.push(field);
+      else skip.push(field);
+    });
+
+    return { top, fun, must, skip };
+  };
+
+  const { top, fun, must, skip } = categorize();
+
+  // 推奨理由を取得
+  const getReason = (fieldId) => {
+    const reasons = [];
+    selectedTargets.forEach(targetId => {
+      const skills = TARGET_TO_SKILLS[targetId] || [];
+      if (skills.includes(fieldId)) {
+        const target = TARGET_PRESETS.find(t => t.id === targetId);
+        if (target) reasons.push(target.label);
+      }
+    });
+    return reasons;
+  };
+
+  return (
+    <>
+      <div style={{
+        background: 'white',
+        borderRadius: '20px',
+        overflow: 'hidden',
+        boxShadow: '0 8px 30px rgba(0, 183, 155, 0.15)',
+        marginBottom: '20px',
+      }}>
+        {/* ヘッダー */}
+        <div style={{
+          background: 'linear-gradient(135deg, #00B79B 0%, #00d4b3 100%)',
+          padding: '32px 24px',
+          color: 'white',
+          textAlign: 'center',
+        }}>
+          <div style={{ fontSize: '48px', marginBottom: '8px', lineHeight: 1 }}>🗺️</div>
+          <h2 style={{ fontSize: '24px', fontWeight: 'bold', margin: '0 0 8px 0' }}>
+            あなたの学びの優先度
+          </h2>
+          <p style={{ fontSize: '13px', opacity: 0.95, margin: 0, lineHeight: 1.6 }}>
+            興味 × 必要性 で導き出した、最適な学習順序
+          </p>
+        </div>
+
+        <div style={{ padding: '28px 24px' }}>
+          {/* 🔥 最優先 */}
+          <PriorityBlock
+            badge="🔥"
+            title="最優先で学ぶべき分野"
+            subtitle="興味あり × すぐ必要"
+            bgColor="#FFF5F5"
+            borderColor="#FF6B6B"
+            badgeColor="#FF6B6B"
+            fields={top}
+            getReason={getReason}
+            emptyMessage="該当する分野はありません"
+          />
+
+          {/* 💡 楽しみながら */}
+          <PriorityBlock
+            badge="💡"
+            title="楽しみながら学ぶ分野"
+            subtitle="興味あり × 将来必要"
+            bgColor="#FFFBF0"
+            borderColor="#FFA726"
+            badgeColor="#FFA726"
+            fields={fun}
+            getReason={getReason}
+            emptyMessage="該当する分野はありません"
+          />
+
+          {/* ⚠️ 押さえておくべき */}
+          <PriorityBlock
+            badge="⚠️"
+            title="押さえておくべき分野"
+            subtitle="興味は薄いけど、必要なスキル"
+            bgColor="#F0F8FF"
+            borderColor="#4A90E2"
+            badgeColor="#4A90E2"
+            fields={must}
+            getReason={getReason}
+            emptyMessage="該当する分野はありません"
+          />
+
+          {/* 📦 今は不要 */}
+          <PriorityBlock
+            badge="📦"
+            title="今は優先度低め"
+            subtitle="今のキャリアでは不要かも"
+            bgColor="#F5F5F5"
+            borderColor="#999"
+            badgeColor="#999"
+            fields={skip}
+            getReason={getReason}
+            emptyMessage="該当する分野はありません"
+            collapsed={true}
+          />
+
+          {/* サマリー */}
+          <div style={{
+            background: 'linear-gradient(135deg, #FFF8E1 0%, #E8F8F5 100%)',
+            border: '2px dashed #00B79B',
+            borderRadius: '12px',
+            padding: '20px',
+            marginTop: '24px',
+            textAlign: 'center',
+          }}>
+            <div style={{ fontSize: '12px', color: '#00B79B', fontWeight: 'bold', marginBottom: '8px' }}>
+              📊 診断サマリー
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px', marginTop: '12px' }}>
+              <SummaryStatCard label="🔥 最優先" count={top.length} color="#FF6B6B" />
+              <SummaryStatCard label="💡 楽しみ" count={fun.length} color="#FFA726" />
+              <SummaryStatCard label="⚠️ 押さえる" count={must.length} color="#4A90E2" />
+              <SummaryStatCard label="📦 後回し" count={skip.length} color="#999" />
+            </div>
+          </div>
+
+          {/* 担当アドバイザーから */}
+          <div style={{
+            background: '#E8F8F5',
+            borderRadius: '12px',
+            padding: '20px',
+            marginTop: '20px',
+          }}>
+            <div style={{ fontSize: '11px', fontWeight: 'bold', color: '#00B79B', marginBottom: '8px' }}>
+              💌 担当アドバイザーより
+            </div>
+            <p style={{
+              color: '#4A4A4A',
+              fontSize: '13px',
+              lineHeight: 1.8,
+              margin: 0,
+            }}>
+              「🔥 最優先」の{top.length}分野を、まず最初の3〜6ヶ月で集中して学ぶのがおすすめです。<br/>
+              {must.length > 0 && '「⚠️ 押さえておくべき」も並行して学ぶことで、お客様の困りごとに幅広く対応できるようになります。'}<br/>
+              個別相談で、具体的な学習スケジュールを一緒に作りましょう。
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* アクションボタン */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '20px' }}>
+        <button
+          onClick={onBack}
+          style={{
+            background: 'white',
+            color: '#6B6B6B',
+            border: '2px solid #E0E0E0',
+            padding: '14px',
+            borderRadius: '12px',
+            fontSize: '14px',
+            fontWeight: 'bold',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+          }}
+        >
+          <ChevronLeft size={16} /> 優先度を調整する
+        </button>
+        <button
+          onClick={onRestart}
+          style={{
+            background: 'white',
+            color: '#6B6B6B',
+            border: '2px solid #E0E0E0',
+            padding: '14px',
+            borderRadius: '12px',
+            fontSize: '14px',
+            fontWeight: 'bold',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+          }}
+        >
+          <RotateCcw size={16} />
+          最初から診断する
+        </button>
+      </div>
+
+      {/* 最終CTA */}
+      <div style={{
+        background: '#4A4A4A',
+        borderRadius: '16px',
+        padding: '24px',
+        textAlign: 'center',
+        color: 'white',
+      }}>
+        <div style={{ fontSize: '16px', fontWeight: 'bold', marginBottom: '8px', lineHeight: 1.5 }}>
+          この優先度をベースに<br/>
+          <span style={{ color: '#00B79B' }}>具体的な学習スケジュール</span>を作りませんか？
+        </div>
+        <div style={{ fontSize: '12px', opacity: 0.85, marginBottom: '16px', lineHeight: 1.7 }}>
+          3ヶ月・6ヶ月・12ヶ月から期間を選んで<br/>
+          あなただけの月別学習プランを作成します
+        </div>
+        <button
+          onClick={onStartPlan}
+          style={{
+            background: '#00B79B',
+            color: 'white',
+            border: 'none',
+            padding: '14px 32px',
+            borderRadius: '30px',
+            fontSize: '15px',
+            fontWeight: 'bold',
+            cursor: 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            boxShadow: '0 4px 12px rgba(0, 183, 155, 0.4)',
+          }}
+        >
+          学習プランを作成する <ChevronRight size={18} />
+        </button>
+      </div>
+    </>
+  );
+}
+
+// 🆕 優先度ブロック
+function PriorityBlock({ badge, title, subtitle, bgColor, borderColor, badgeColor, fields, getReason, emptyMessage, collapsed }) {
+  const [isOpen, setIsOpen] = useState(!collapsed);
+
+  return (
+    <div style={{
+      background: bgColor,
+      border: `2px solid ${borderColor}`,
+      borderRadius: '12px',
+      padding: '16px',
+      marginBottom: '14px',
+    }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '10px',
+          marginBottom: isOpen && fields.length > 0 ? '12px' : 0,
+          cursor: collapsed ? 'pointer' : 'default',
+        }}
+        onClick={() => collapsed && setIsOpen(!isOpen)}
+      >
+        <span style={{
+          fontSize: '24px',
+          background: badgeColor,
+          color: 'white',
+          width: '40px',
+          height: '40px',
+          borderRadius: '50%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}>
+          {badge}
+        </span>
+        <div style={{ flex: 1 }}>
+          <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#4A4A4A' }}>
+            {title} <span style={{ color: badgeColor }}>({fields.length})</span>
+          </div>
+          <div style={{ fontSize: '11px', color: '#6B6B6B' }}>{subtitle}</div>
+        </div>
+        {collapsed && (
+          <span style={{ color: '#999', fontSize: '12px' }}>
+            {isOpen ? '▲' : '▼'}
+          </span>
+        )}
+      </div>
+
+      {isOpen && (
+        <>
+          {fields.length === 0 ? (
+            <div style={{ fontSize: '12px', color: '#999', textAlign: 'center', padding: '12px' }}>
+              {emptyMessage}
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {fields.map((field) => {
+                const reasons = getReason(field.id);
+                return (
+                  <div
+                    key={field.id}
+                    style={{
+                      background: 'white',
+                      borderRadius: '8px',
+                      padding: '10px 12px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '10px',
+                    }}
+                  >
+                    <span style={{ fontSize: '20px' }}>{field.icon}</span>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: '13px', fontWeight: 'bold', color: '#4A4A4A' }}>
+                        {field.name}
+                      </div>
+                      {reasons.length > 0 && (
+                        <div style={{ fontSize: '10px', color: badgeColor, marginTop: '2px' }}>
+                          → {reasons.join('・')}に対応
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+// 🆕 サマリー統計カード
+function SummaryStatCard({ label, count, color }) {
+  return (
+    <div style={{
+      background: 'white',
+      borderRadius: '10px',
+      padding: '12px',
+      textAlign: 'center',
+    }}>
+      <div style={{ fontSize: '11px', color: '#6B6B6B', marginBottom: '4px' }}>{label}</div>
+      <div style={{ fontSize: '22px', fontWeight: 'bold', color: color }}>{count}</div>
+      <div style={{ fontSize: '10px', color: '#999' }}>分野</div>
+    </div>
+  );
+}
+
+// =====================================
+// 🆕 学習プラン期間選択ステージ
+// =====================================
+function PlanDurationStage({ planDuration, setPlanDuration, onNext, onBack }) {
+  const options = [
+    {
+      value: 3,
+      title: '3ヶ月コース',
+      subtitle: '短期集中型',
+      desc: '副業を早くスタートしたい・基礎を素早く身につけたい方向け',
+      icon: '🚀',
+    },
+    {
+      value: 6,
+      title: '6ヶ月コース',
+      subtitle: '標準・おすすめ',
+      desc: '無理なく学びながら、しっかり実践力を身につけたい方向け',
+      icon: '🌱',
+      recommended: true,
+    },
+    {
+      value: 12,
+      title: '12ヶ月コース',
+      subtitle: 'じっくり型',
+      desc: '本業を続けながら、確実にステップアップしたい方向け',
+      icon: '🎯',
+    },
+  ];
+
+  return (
+    <div style={{
+      background: 'white',
+      borderRadius: '20px',
+      padding: '32px 24px',
+      boxShadow: '0 8px 30px rgba(0, 183, 155, 0.1)',
+    }}>
+      <StageLabel icon="📅" label="学習プラン期間選択" />
+
+      <h2 style={{
+        fontSize: '22px',
+        fontWeight: 'bold',
+        color: '#4A4A4A',
+        margin: '0 0 8px 0',
+        lineHeight: 1.5,
+      }}>
+        どれくらいの期間で<br/>
+        <span style={{ color: '#00B79B' }}>学習を完了</span>させますか？
+      </h2>
+      <p style={{ color: '#999', fontSize: '13px', margin: '0 0 24px 0', lineHeight: 1.6 }}>
+        ライフスタイルに合わせて選んでください
+      </p>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '24px' }}>
+        {options.map((option) => {
+          const isSelected = planDuration === option.value;
+          return (
+            <button
+              key={option.value}
+              onClick={() => setPlanDuration(option.value)}
+              style={{
+                background: isSelected ? '#E8F8F5' : '#F5F5F5',
+                border: `2px solid ${isSelected ? '#00B79B' : 'transparent'}`,
+                borderRadius: '12px',
+                padding: '16px',
+                cursor: 'pointer',
+                textAlign: 'left',
+                position: 'relative',
+                transition: 'all 0.2s',
+              }}
+            >
+              {option.recommended && (
+                <div style={{
+                  position: 'absolute',
+                  top: '-10px',
+                  right: '12px',
+                  background: '#FF6B6B',
+                  color: 'white',
+                  fontSize: '10px',
+                  padding: '2px 10px',
+                  borderRadius: '10px',
+                  fontWeight: 'bold',
+                }}>
+                  おすすめ
+                </div>
+              )}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                <span style={{ fontSize: '32px' }}>{option.icon}</span>
+                <div style={{ flex: 1 }}>
+                  <div style={{
+                    fontSize: '16px',
+                    fontWeight: 'bold',
+                    color: '#4A4A4A',
+                    marginBottom: '2px',
+                  }}>
+                    {option.title}
+                    {isSelected && <span style={{ color: '#00B79B', marginLeft: '8px' }}>✓</span>}
+                  </div>
+                  <div style={{
+                    fontSize: '12px',
+                    color: '#00B79B',
+                    fontWeight: 'bold',
+                    marginBottom: '4px',
+                  }}>
+                    {option.subtitle}
+                  </div>
+                  <div style={{ fontSize: '12px', color: '#6B6B6B', lineHeight: 1.5 }}>
+                    {option.desc}
+                  </div>
+                </div>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      <div style={{ display: 'flex', gap: '10px' }}>
+        <button
+          onClick={onBack}
+          style={{
+            background: 'white',
+            color: '#6B6B6B',
+            border: '2px solid #E0E0E0',
+            padding: '14px',
+            borderRadius: '12px',
+            fontSize: '14px',
+            fontWeight: 'bold',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '4px',
+            flex: 1,
+          }}
+        >
+          <ChevronLeft size={16} /> 戻る
+        </button>
+        <button
+          onClick={onNext}
+          style={{
+            background: '#00B79B',
+            color: 'white',
+            border: 'none',
+            padding: '14px 32px',
+            borderRadius: '12px',
+            fontSize: '15px',
+            fontWeight: 'bold',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+            flex: 2,
+            boxShadow: '0 4px 12px rgba(0, 183, 155, 0.3)',
+          }}
+        >
+          学習プランを作成 <ChevronRight size={18} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// =====================================
+// 🆕 学習プラン詳細・編集ステージ
+// =====================================
+function PlanDetailStage({
+  duration,
+  skillMatrix,
+  selectedTargets,
+  selectedFields,
+  selectedJobs,
+  workStyles,
+  wantToDo,
+  dontWantToDo,
+  targetDetail,
+  otherChallenge,
+  smartGoal,
+  basicAnswers,
+  personalityAnswers,
+  incomeItems,
+  planMonths,
+  setPlanMonths,
+  initialized,
+  setInitialized,
+  onBack,
+  onRestart,
+}) {
+  const pdfContentRef = useRef(null);
+  const [isPdfMode, setIsPdfMode] = useState(false);
+  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
+  // 期間別の自動提案テンプレート生成
+  useEffect(() => {
+    if (!initialized) {
+      const topFields = NWITH_FIELDS.filter(f => {
+        const m = skillMatrix[f.id] || {};
+        return m.interest && m.urgency;
+      });
+      const mustFields = NWITH_FIELDS.filter(f => {
+        const m = skillMatrix[f.id] || {};
+        return !m.interest && m.urgency;
+      });
+      const funFields = NWITH_FIELDS.filter(f => {
+        const m = skillMatrix[f.id] || {};
+        return m.interest && !m.urgency;
+      });
+
+      const targetLabels = selectedTargets
+        .map(id => TARGET_PRESETS.find(t => t.id === id)?.label)
+        .filter(Boolean);
+      const targetText = targetLabels.length > 0 ? targetLabels.join('・') : 'お客様';
+
+      let plans = [];
+
+      if (duration === 3) {
+        plans = [
+          {
+            title: '集中学習',
+            theme: '🚀 最優先分野を一気に学ぶ',
+            content: `${topFields.slice(0, 3).map(f => f.icon + f.name).join('・') || '優先分野'}を集中的に学習。テキスト・動画でインプット重視。`,
+            note: '',
+          },
+          {
+            title: 'ロープレ開始',
+            theme: '🎭 学んだことをアウトプット',
+            content: `${mustFields.slice(0, 2).map(f => f.icon + f.name).join('・') || '関連分野'}を学びながら、ロープレで実践。フィードバックをもらって修正。`,
+            note: '',
+          },
+          {
+            title: '実践 + 仕事探し',
+            theme: '💼 副業や転職に向けて動き出す',
+            content: `${targetText}向けの仕事を探し始める。CHONPS登録・案件応募。SMART目標: ${smartGoal.specific || '副業スタート'}`,
+            note: '',
+          },
+        ];
+      } else if (duration === 6) {
+        plans = [
+          {
+            title: '基礎固め',
+            theme: '🌱 最優先分野の集中学習',
+            content: `${topFields.slice(0, 2).map(f => f.icon + f.name).join('・') || '優先分野'}を集中的に学習。インプット重視。`,
+            note: '',
+          },
+          {
+            title: '次の優先分野 + ロープレ開始',
+            theme: '🎭 学びながらアウトプット',
+            content: `${topFields.slice(2, 4).map(f => f.icon + f.name).join('・') || '次の優先分野'}を学習。ロープレを始め、フィードバックをもらいながら修正。`,
+            note: '',
+          },
+          {
+            title: '知識の引き出しを増やす',
+            theme: '📚 関連分野の補強',
+            content: `${mustFields.slice(0, 2).map(f => f.icon + f.name).join('・') || '関連分野'}を学習。ロープレ継続で実践力強化。`,
+            note: '',
+          },
+          {
+            title: '行動変容スキルの実践',
+            theme: '🎯 ロープレで足りないと感じたスキルを強化',
+            content: `コーチング・心理学を実践しながら学ぶ。${targetText}を想定したシナリオで練習。`,
+            note: '',
+          },
+          {
+            title: '実践強化',
+            theme: '💪 モニター案件などで実践機会',
+            content: `モニター案件・CHONPS開始など、実際の指導機会を作る。${funFields.slice(0, 2).map(f => f.icon + f.name).join('・') || ''}も並行学習。`,
+            note: '',
+          },
+          {
+            title: 'お仕事探し',
+            theme: '💼 キャリアスタート',
+            content: `${targetText}向けの仕事を本格的に探し始める。SMART目標: ${smartGoal.specific || '案件獲得'} / 期限: ${smartGoal.timebound || '6ヶ月後'}`,
+            note: '',
+          },
+        ];
+      } else {
+        // 12ヶ月
+        plans = [
+          {
+            title: '基礎固め①',
+            theme: '🌱 最優先分野の集中学習スタート',
+            content: `${topFields.slice(0, 2).map(f => f.icon + f.name).join('・') || '優先分野'}を学習。じっくり基礎を作る。`,
+            note: '',
+          },
+          {
+            title: '基礎固め②',
+            theme: '📚 知識の定着',
+            content: '1ヶ月目の復習 + 関連書籍の読み込み。アウトプットの準備期間。',
+            note: '',
+          },
+          {
+            title: '応用学習 + ロープレ開始',
+            theme: '🎭 学びながらアウトプット',
+            content: `${topFields.slice(2, 4).map(f => f.icon + f.name).join('・') || '次の優先分野'}を学習。ロープレ初挑戦。`,
+            note: '',
+          },
+          {
+            title: 'ロープレ強化',
+            theme: '🔄 フィードバックを受けて改善',
+            content: 'ロープレ継続。録画して自己分析、メンターからフィードバックをもらう。',
+            note: '',
+          },
+          {
+            title: '実践強化①',
+            theme: '💪 実践機会を作る',
+            content: `モニター案件への参加。${mustFields.slice(0, 2).map(f => f.icon + f.name).join('・') || '押さえるべき分野'}も補強。`,
+            note: '',
+          },
+          {
+            title: '実践強化②',
+            theme: '🎯 課題の見極め',
+            content: 'ロープレで足りないと感じたスキルを特定。次月以降の学びの方向を決める。',
+            note: '',
+          },
+          {
+            title: '行動変容スキル深化①',
+            theme: '🧠 コーチング・心理学を実践',
+            content: `${targetText}を想定したシナリオで深掘り。具体的な技術を身につける。`,
+            note: '',
+          },
+          {
+            title: '行動変容スキル深化②',
+            theme: '💡 実践を通じて磨く',
+            content: '行動変容スキルを実際のクライアントで実践。難しいケースに対応する経験を積む。',
+            note: '',
+          },
+          {
+            title: '差別化スキル①',
+            theme: '✨ 自分の強みを作る',
+            content: `${funFields.slice(0, 2).map(f => f.icon + f.name).join('・') || '興味分野'}を学習。他の管理栄養士と差別化できるポジションを作る。`,
+            note: '',
+          },
+          {
+            title: '差別化スキル②',
+            theme: '📣 発信・ブランディング',
+            content: 'SNS発信を本格化。自分の専門性を世の中に知ってもらう活動。',
+            note: '',
+          },
+          {
+            title: 'キャリア準備',
+            theme: '💼 仕事探しスタート',
+            content: `${targetText}向けの仕事を探し始める。職務経歴書作成、ポートフォリオ整備。`,
+            note: '',
+          },
+          {
+            title: '独立準備・キャリアスタート',
+            theme: '🌟 新しいキャリアへ',
+            content: `本格的にキャリアスタート。SMART目標: ${smartGoal.specific || '案件獲得・独立'} / 期限: ${smartGoal.timebound || '12ヶ月後'}`,
+            note: '',
+          },
+        ];
+      }
+
+      setPlanMonths(plans);
+      setInitialized(true);
+    }
+  }, [initialized, duration, skillMatrix, selectedTargets, smartGoal, setPlanMonths, setInitialized]);
+
+  const updateMonth = (index, field, value) => {
+    setPlanMonths(prev => prev.map((m, i) =>
+      i === index ? { ...m, [field]: value } : m
+    ));
+  };
+
+  // 🆕 PDF生成
+  const handleDownloadPdf = async () => {
+    if (isGeneratingPdf) return;
+    setIsGeneratingPdf(true);
+    
+    try {
+      // ライブラリを動的ロード
+      if (!window.html2canvas) {
+        await new Promise((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+          script.onload = resolve;
+          script.onerror = reject;
+          document.head.appendChild(script);
+        });
+      }
+      if (!window.jspdf) {
+        await new Promise((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+          script.onload = resolve;
+          script.onerror = reject;
+          document.head.appendChild(script);
+        });
+      }
+      
+      // PDFモードに切り替えて全部表示
+      setIsPdfMode(true);
+      await new Promise(r => setTimeout(r, 500)); // 描画待ち
+      
+      const element = pdfContentRef.current;
+      if (!element) {
+        setIsPdfMode(false);
+        setIsGeneratingPdf(false);
+        return;
+      }
+      
+      const canvas = await window.html2canvas(element, {
+        backgroundColor: '#ffffff',
+        scale: 2,
+        useCORS: true,
+        logging: false,
+      });
+      
+      const imgData = canvas.toDataURL('image/png');
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF('p', 'mm', 'a4');
+      
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = pdf.internal.pageSize.getHeight();
+      const imgWidth = pdfWidth;
+      const imgHeight = (canvas.height * imgWidth) / canvas.width;
+      
+      let heightLeft = imgHeight;
+      let position = 0;
+      
+      pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+      heightLeft -= pdfHeight;
+      
+      while (heightLeft >= 0) {
+        position = heightLeft - imgHeight;
+        pdf.addPage();
+        pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+        heightLeft -= pdfHeight;
+      }
+      
+      const now = new Date();
+      const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+      pdf.save(`NwithAcademia_キャリア診断_${dateStr}.pdf`);
+      
+      setIsPdfMode(false);
+    } catch (err) {
+      console.error(err);
+      alert('PDF生成に失敗しました。もう一度お試しください。');
+      setIsPdfMode(false);
+    } finally {
+      setIsGeneratingPdf(false);
+    }
+  };
+  
+  // タイプ判定（既存ロジックを再現）
+  const getCareerType = () => {
+    const counts = { A: 0, B: 0, C: 0 };
+    basicAnswers.forEach(tag => { counts[tag] = (counts[tag] || 0) + 1; });
+    let maxTag = 'A', maxCount = 0;
+    Object.entries(counts).forEach(([tag, count]) => {
+      if (count > maxCount) { maxCount = count; maxTag = tag; }
+    });
+    return TYPES[maxTag];
+  };
+  
+  const getPersonalityType = () => {
+    const counts = { E: 0, I: 0, P: 0, F: 0 };
+    personalityAnswers.forEach(axis => { counts[axis] = (counts[axis] || 0) + 1; });
+    const ei = counts.E >= counts.I ? 'E' : 'I';
+    const pf = counts.P >= counts.F ? 'P' : 'F';
+    return PERSONALITY_TYPES[ei + pf];
+  };
+  
+  const careerType = getCareerType();
+  const personalityType = getPersonalityType();
+  
+  // 優先度分類
+  const topFields = NWITH_FIELDS.filter(f => {
+    const m = skillMatrix[f.id] || {};
+    return m.interest && m.urgency;
+  });
+  const funFields = NWITH_FIELDS.filter(f => {
+    const m = skillMatrix[f.id] || {};
+    return m.interest && !m.urgency;
+  });
+  const mustFields = NWITH_FIELDS.filter(f => {
+    const m = skillMatrix[f.id] || {};
+    return !m.interest && m.urgency;
+  });
+
+  const totalMonthly = (incomeItems || []).reduce((sum, item) => {
+    if (item.rateType === 'fixed') return sum + (item.rate || 0);
+    return sum + (item.rate || 0) * (item.qty || 0);
+  }, 0);
+
+  return (
+    <>
+      <div style={{
+        background: 'white',
+        borderRadius: '20px',
+        overflow: 'hidden',
+        boxShadow: '0 8px 30px rgba(0, 183, 155, 0.15)',
+        marginBottom: '20px',
+      }}>
+        <div style={{
+          background: 'linear-gradient(135deg, #00B79B 0%, #00d4b3 100%)',
+          padding: '32px 24px',
+          color: 'white',
+          textAlign: 'center',
+        }}>
+          <div style={{ fontSize: '48px', marginBottom: '8px', lineHeight: 1 }}>📅</div>
+          <h2 style={{ fontSize: '24px', fontWeight: 'bold', margin: '0 0 8px 0' }}>
+            あなたの{duration}ヶ月学習プラン
+          </h2>
+          <p style={{ fontSize: '13px', opacity: 0.95, margin: 0, lineHeight: 1.6 }}>
+            各月の内容は自由に編集できます
+          </p>
+        </div>
+
+        <div style={{ padding: '24px 16px' }}>
+          {/* 参考情報 */}
+          {(smartGoal.specific || selectedTargets.length > 0) && (
+            <div style={{
+              background: '#FFF8E1',
+              borderRadius: '10px',
+              padding: '12px 14px',
+              marginBottom: '20px',
+              fontSize: '12px',
+              color: '#F57C00',
+              lineHeight: 1.6,
+            }}>
+              💡 <strong>このプランの参考データ</strong><br/>
+              {smartGoal.specific && <>🎯 SMART目標: {smartGoal.specific}<br/></>}
+              {smartGoal.timebound && <>📅 期限: {smartGoal.timebound}<br/></>}
+              {selectedTargets.length > 0 && (
+                <>👥 指導対象: {selectedTargets.map(id => TARGET_PRESETS.find(t => t.id === id)?.label).filter(Boolean).join('・')}</>
+              )}
+            </div>
+          )}
+
+          {/* 月別プラン */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            {planMonths.map((month, idx) => (
+              <PlanMonthCard
+                key={idx}
+                index={idx}
+                month={month}
+                onUpdate={(field, value) => updateMonth(idx, field, value)}
+              />
+            ))}
+          </div>
+
+          {/* アドバイザーメッセージ */}
+          <div style={{
+            background: '#E8F8F5',
+            borderRadius: '12px',
+            padding: '20px',
+            marginTop: '24px',
+          }}>
+            <div style={{ fontSize: '11px', fontWeight: 'bold', color: '#00B79B', marginBottom: '8px' }}>
+              💌 担当アドバイザーより
+            </div>
+            <p style={{
+              color: '#4A4A4A',
+              fontSize: '13px',
+              lineHeight: 1.8,
+              margin: 0,
+            }}>
+              これがあなたの{duration}ヶ月の学習ロードマップです。<br/>
+              各月のメモ欄に、目標・チャレンジ・気づきを書き込んで、自分だけのプランに育てていきましょう。<br/>
+              個別相談では、進捗を確認しながら一緒にプランを調整します。
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* アクションボタン */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '20px' }}>
+        {/* 🆕 PDFダウンロードボタン */}
+        <button
+          onClick={handleDownloadPdf}
+          disabled={isGeneratingPdf}
+          style={{
+            background: isGeneratingPdf ? '#CCC' : '#00B79B',
+            color: 'white',
+            border: 'none',
+            padding: '16px',
+            borderRadius: '12px',
+            fontSize: '15px',
+            fontWeight: 'bold',
+            cursor: isGeneratingPdf ? 'wait' : 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '8px',
+            boxShadow: isGeneratingPdf ? 'none' : '0 4px 12px rgba(0, 183, 155, 0.3)',
+          }}
+        >
+          <Download size={18} />
+          {isGeneratingPdf ? 'PDF生成中...' : '全ての診断結果をPDFでダウンロード'}
+        </button>
+        
+        <button
+          onClick={onBack}
+          style={{
+            background: 'white',
+            color: '#6B6B6B',
+            border: '2px solid #E0E0E0',
+            padding: '14px',
+            borderRadius: '12px',
+            fontSize: '14px',
+            fontWeight: 'bold',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+          }}
+        >
+          <ChevronLeft size={16} /> 期間を変更する
+        </button>
+        <button
+          onClick={onRestart}
+          style={{
+            background: 'white',
+            color: '#6B6B6B',
+            border: '2px solid #E0E0E0',
+            padding: '14px',
+            borderRadius: '12px',
+            fontSize: '14px',
+            fontWeight: 'bold',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+          }}
+        >
+          <RotateCcw size={16} />
+          最初から診断する
+        </button>
+      </div>
+
+      {/* 最終CTA */}
+      <div style={{
+        background: '#4A4A4A',
+        borderRadius: '16px',
+        padding: '24px',
+        textAlign: 'center',
+        color: 'white',
+      }}>
+        <div style={{ fontSize: '16px', fontWeight: 'bold', marginBottom: '8px', lineHeight: 1.5 }}>
+          このプランを実行に移しませんか？
+        </div>
+        <div style={{ fontSize: '12px', opacity: 0.85, marginBottom: '16px', lineHeight: 1.7 }}>
+          担当アドバイザーが個別相談で<br/>
+          毎月の進捗をサポートします
+        </div>
+        <button
+          style={{
+            background: '#00B79B',
+            color: 'white',
+            border: 'none',
+            padding: '14px 32px',
+            borderRadius: '30px',
+            fontSize: '15px',
+            fontWeight: 'bold',
+            cursor: 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            boxShadow: '0 4px 12px rgba(0, 183, 155, 0.4)',
+          }}
+        >
+          無料個別相談を予約する <ChevronRight size={18} />
+        </button>
+      </div>
+
+      {/* 🆕 PDF生成用の隠しコンテンツ */}
+      <div style={{
+        position: 'fixed',
+        top: isPdfMode ? 0 : '-99999px',
+        left: isPdfMode ? 0 : '-99999px',
+        width: '800px',
+        zIndex: isPdfMode ? 9999 : -1,
+        background: 'white',
+        opacity: isPdfMode ? 1 : 0,
+        pointerEvents: 'none',
+      }}>
+        <div ref={pdfContentRef} style={{
+          width: '800px',
+          padding: '40px',
+          background: 'white',
+          fontFamily: '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif',
+          color: '#4A4A4A',
+        }}>
+          {/* PDFヘッダー */}
+          <div style={{
+            textAlign: 'center',
+            paddingBottom: '20px',
+            borderBottom: '3px solid #00B79B',
+            marginBottom: '24px',
+          }}>
+            <div style={{ fontSize: '14px', color: '#00B79B', fontWeight: 'bold', marginBottom: '8px' }}>
+              NwithAcademia
+            </div>
+            <div style={{ fontSize: '28px', fontWeight: 'bold', color: '#4A4A4A' }}>
+              あなたのキャリア診断結果
+            </div>
+            <div style={{ fontSize: '12px', color: '#999', marginTop: '8px' }}>
+              {new Date().toLocaleDateString('ja-JP')} 作成
+            </div>
+          </div>
+
+          {/* 1. 働き方タイプ */}
+          <PdfSection title="🌿 あなたにピッタリの働き方">
+            <div style={{
+              background: 'linear-gradient(135deg, #00B79B 0%, #00d4b3 100%)',
+              color: 'white',
+              padding: '20px',
+              borderRadius: '12px',
+              textAlign: 'center',
+            }}>
+              <div style={{ fontSize: '40px', marginBottom: '8px' }}>{careerType.emoji}</div>
+              <div style={{ fontSize: '22px', fontWeight: 'bold', marginBottom: '4px' }}>
+                {careerType.name}
+              </div>
+              <div style={{ fontSize: '13px', opacity: 0.95 }}>{careerType.catchphrase}</div>
+            </div>
+            <div style={{ marginTop: '12px', fontSize: '13px', lineHeight: 1.8, color: '#4A4A4A' }}>
+              {careerType.description}
+            </div>
+          </PdfSection>
+
+          {/* 2. 性格タイプ */}
+          <PdfSection title="🧠 あなたの性格タイプ">
+            <div style={{
+              background: '#F5F5F5',
+              padding: '16px',
+              borderRadius: '10px',
+              textAlign: 'center',
+            }}>
+              <div style={{ fontSize: '32px', marginBottom: '6px' }}>{personalityType.emoji}</div>
+              <div style={{ fontSize: '16px', fontWeight: 'bold', color: '#00B79B', marginBottom: '4px' }}>
+                {personalityType.name}
+              </div>
+              <div style={{ fontSize: '12px', color: '#6B6B6B' }}>{personalityType.desc}</div>
+            </div>
+          </PdfSection>
+
+          {/* 3. 指導したい対象 */}
+          {(selectedTargets.length > 0 || targetDetail) && (
+            <PdfSection title="👥 指導したい対象">
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
+                {selectedTargets.map(id => {
+                  const t = TARGET_PRESETS.find(t => t.id === id);
+                  return t ? (
+                    <span key={id} style={{
+                      background: '#E8F8F5',
+                      border: '1px solid #00B79B',
+                      color: '#00B79B',
+                      padding: '4px 10px',
+                      borderRadius: '14px',
+                      fontSize: '11px',
+                      fontWeight: 'bold',
+                    }}>{t.icon} {t.label}</span>
+                  ) : null;
+                })}
+              </div>
+              {targetDetail && (
+                <div style={{ fontSize: '12px', color: '#4A4A4A', lineHeight: 1.6, marginTop: '8px' }}>
+                  💭 {targetDetail}
+                </div>
+              )}
+            </PdfSection>
+          )}
+
+          {/* 4. 学びたい分野 */}
+          {selectedFields.length > 0 && (
+            <PdfSection title="📚 学びたい分野">
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                {selectedFields.map(id => {
+                  const f = NWITH_FIELDS.find(f => f.id === id);
+                  return f ? (
+                    <span key={id} style={{
+                      background: '#E8F8F5',
+                      color: '#4A4A4A',
+                      padding: '6px 12px',
+                      borderRadius: '14px',
+                      fontSize: '12px',
+                      fontWeight: 'bold',
+                    }}>{f.icon} {f.name}</span>
+                  ) : null;
+                })}
+              </div>
+            </PdfSection>
+          )}
+
+          {/* 5. 学びの優先度 */}
+          <PdfSection title="🎯 学びの優先度">
+            {topFields.length > 0 && (
+              <PdfPriorityBlock badge="🔥" title="最優先で学ぶ" color="#FF6B6B" fields={topFields} />
+            )}
+            {mustFields.length > 0 && (
+              <PdfPriorityBlock badge="⚠️" title="押さえておくべき" color="#4A90E2" fields={mustFields} />
+            )}
+            {funFields.length > 0 && (
+              <PdfPriorityBlock badge="💡" title="楽しみながら" color="#FFA726" fields={funFields} />
+            )}
+          </PdfSection>
+
+          {/* 6. SMART目標 */}
+          {smartGoal.specific && (
+            <PdfSection title="🎯 あなたのSMART目標">
+              <div style={{
+                background: '#FFF8E1',
+                border: '2px dashed #00B79B',
+                padding: '14px',
+                borderRadius: '10px',
+                fontSize: '13px',
+                color: '#4A4A4A',
+                lineHeight: 1.8,
+              }}>
+                <strong>目標：</strong>{smartGoal.specific}<br/>
+                {smartGoal.measurable && <><strong>指標：</strong>{smartGoal.measurable}<br/></>}
+                {smartGoal.achievable && <><strong>始める行動：</strong>{smartGoal.achievable}<br/></>}
+                {smartGoal.relevant && <><strong>重要性：</strong>{smartGoal.relevant}<br/></>}
+                {smartGoal.timebound && <><strong>期限：</strong>{smartGoal.timebound}</>}
+              </div>
+            </PdfSection>
+          )}
+
+          {/* 7. 月別学習プラン */}
+          <PdfSection title={`📅 ${duration}ヶ月の学習プラン`}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {planMonths.map((m, idx) => (
+                <div key={idx} style={{
+                  background: '#F5F5F5',
+                  padding: '12px 14px',
+                  borderRadius: '8px',
+                  borderLeft: '4px solid #00B79B',
+                }}>
+                  <div style={{ display: 'flex', gap: '10px', alignItems: 'baseline', marginBottom: '4px' }}>
+                    <span style={{
+                      background: '#00B79B',
+                      color: 'white',
+                      padding: '2px 10px',
+                      borderRadius: '12px',
+                      fontSize: '11px',
+                      fontWeight: 'bold',
+                    }}>{idx + 1}月</span>
+                    <span style={{ fontSize: '13px', fontWeight: 'bold' }}>{m.title}</span>
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#00B79B', fontWeight: 'bold', marginBottom: '4px' }}>
+                    {m.theme}
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#4A4A4A', lineHeight: 1.6, marginBottom: m.note ? '6px' : 0 }}>
+                    {m.content}
+                  </div>
+                  {m.note && (
+                    <div style={{
+                      background: '#FAFFFE',
+                      borderLeft: '2px solid #00B79B',
+                      padding: '6px 10px',
+                      fontSize: '11px',
+                      color: '#4A4A4A',
+                      fontStyle: 'italic',
+                      borderRadius: '4px',
+                    }}>
+                      📝 {m.note}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </PdfSection>
+
+          {/* 8. 価値観・希望 */}
+          {(wantToDo || dontWantToDo || otherChallenge) && (
+            <PdfSection title="✨ あなたの希望・価値観">
+              <div style={{ fontSize: '12px', lineHeight: 1.8, color: '#4A4A4A' }}>
+                {wantToDo && <div style={{ marginBottom: '6px' }}><strong style={{ color: '#00B79B' }}>🌱 やりたい仕事：</strong>{wantToDo}</div>}
+                {dontWantToDo && <div style={{ marginBottom: '6px' }}><strong style={{ color: '#00B79B' }}>🚫 やりたくないこと：</strong>{dontWantToDo}</div>}
+                {otherChallenge && <div><strong style={{ color: '#00B79B' }}>🎯 チャレンジしたいこと：</strong>{otherChallenge}</div>}
+              </div>
+            </PdfSection>
+          )}
+
+          {/* PDFフッター */}
+          <div style={{
+            marginTop: '24px',
+            paddingTop: '16px',
+            borderTop: '2px solid #E0E0E0',
+            textAlign: 'center',
+            fontSize: '10px',
+            color: '#999',
+          }}>
+            この診断結果はNwithAcademiaの個別相談で更に詳しくご相談いただけます。<br/>
+            © NwithAcademia キャリア診断
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+// 🆕 PDF用セクション
+function PdfSection({ title, children }) {
+  return (
+    <div style={{ marginBottom: '20px' }}>
+      <h2 style={{
+        fontSize: '16px',
+        fontWeight: 'bold',
+        color: '#4A4A4A',
+        margin: '0 0 10px 0',
+        paddingBottom: '4px',
+        borderBottom: '2px solid #E8F8F5',
+      }}>
+        {title}
+      </h2>
+      {children}
+    </div>
+  );
+}
+
+// 🆕 PDF用優先度ブロック
+function PdfPriorityBlock({ badge, title, color, fields }) {
+  return (
+    <div style={{
+      marginBottom: '12px',
+      background: '#F5F5F5',
+      borderLeft: `4px solid ${color}`,
+      padding: '10px 12px',
+      borderRadius: '6px',
+    }}>
+      <div style={{ fontSize: '13px', fontWeight: 'bold', color: color, marginBottom: '6px' }}>
+        {badge} {title}（{fields.length}分野）
+      </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+        {fields.map(f => (
+          <span key={f.id} style={{
+            background: 'white',
+            padding: '3px 8px',
+            borderRadius: '10px',
+            fontSize: '11px',
+            color: '#4A4A4A',
+          }}>{f.icon} {f.name}</span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// 🆕 月別プランカード
+function PlanMonthCard({ index, month, onUpdate }) {
+  return (
+    <div style={{
+      background: '#F5F5F5',
+      borderRadius: '14px',
+      padding: '16px',
+      border: '2px solid #E0E0E0',
+    }}>
+      {/* 月番号 + テーマ */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '12px' }}>
+        <div style={{
+          background: '#00B79B',
+          color: 'white',
+          width: '40px',
+          height: '40px',
+          borderRadius: '50%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontSize: '14px',
+          fontWeight: 'bold',
+          flexShrink: 0,
+        }}>
+          {index + 1}月
+        </div>
+        <div style={{ flex: 1 }}>
+          <input
+            type="text"
+            value={month.title}
+            onChange={(e) => onUpdate('title', e.target.value)}
+            style={{
+              width: '100%',
+              border: 'none',
+              background: 'transparent',
+              fontSize: '14px',
+              fontWeight: 'bold',
+              color: '#4A4A4A',
+              outline: 'none',
+              padding: '2px 0',
+              borderBottom: '1px solid transparent',
+            }}
+            onFocus={(e) => e.target.style.borderBottomColor = '#00B79B'}
+            onBlur={(e) => e.target.style.borderBottomColor = 'transparent'}
+          />
+        </div>
+      </div>
+
+      {/* テーマ */}
+      <div style={{ marginBottom: '10px' }}>
+        <input
+          type="text"
+          value={month.theme}
+          onChange={(e) => onUpdate('theme', e.target.value)}
+          placeholder="テーマ"
+          style={{
+            width: '100%',
+            border: '1px solid #E0E0E0',
+            background: 'white',
+            fontSize: '13px',
+            color: '#00B79B',
+            outline: 'none',
+            padding: '8px 12px',
+            borderRadius: '8px',
+            fontWeight: 'bold',
+            boxSizing: 'border-box',
+          }}
+          onFocus={(e) => e.target.style.borderColor = '#00B79B'}
+          onBlur={(e) => e.target.style.borderColor = '#E0E0E0'}
+        />
+      </div>
+
+      {/* 学ぶ内容（自動提案） */}
+      <div style={{ marginBottom: '10px' }}>
+        <div style={{ fontSize: '10px', color: '#6B6B6B', fontWeight: 'bold', marginBottom: '4px' }}>
+          📚 学ぶ内容・アクション
+        </div>
+        <textarea
+          value={month.content}
+          onChange={(e) => onUpdate('content', e.target.value)}
+          rows={3}
+          style={{
+            width: '100%',
+            border: '1px solid #E0E0E0',
+            background: 'white',
+            fontSize: '12px',
+            color: '#4A4A4A',
+            outline: 'none',
+            padding: '8px 12px',
+            borderRadius: '8px',
+            lineHeight: 1.6,
+            resize: 'vertical',
+            fontFamily: 'inherit',
+            boxSizing: 'border-box',
+          }}
+          onFocus={(e) => e.target.style.borderColor = '#00B79B'}
+          onBlur={(e) => e.target.style.borderColor = '#E0E0E0'}
+        />
+      </div>
+
+      {/* メモ欄 */}
+      <div>
+        <div style={{ fontSize: '10px', color: '#6B6B6B', fontWeight: 'bold', marginBottom: '4px' }}>
+          ✏️ メモ・追記
+        </div>
+        <textarea
+          value={month.note}
+          onChange={(e) => onUpdate('note', e.target.value)}
+          placeholder="アドバイザーやお客様のメモを書き込めます（任意）"
+          rows={2}
+          style={{
+            width: '100%',
+            border: '1px dashed #00B79B',
+            background: '#FAFFFE',
+            fontSize: '12px',
+            color: '#4A4A4A',
+            outline: 'none',
+            padding: '8px 12px',
+            borderRadius: '8px',
+            lineHeight: 1.6,
+            resize: 'vertical',
+            fontFamily: 'inherit',
+            boxSizing: 'border-box',
+          }}
+        />
+      </div>
+    </div>
   );
 }
